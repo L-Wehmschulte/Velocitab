@@ -41,7 +41,9 @@ import java.util.stream.Collectors;
 @Getter
 public enum Placeholder {
 
-    PLAYERS_ONLINE((plugin, player) -> Integer.toString(plugin.getServer().getPlayerCount())),
+    PLAYERS_ONLINE((plugin, player) -> plugin.getMultiProxySyncHook()
+            .map(h -> String.valueOf(h.getTotalPlayerCount()))
+            .orElse(Integer.toString(plugin.getServer().getPlayerCount()))),
     MAX_PLAYERS_ONLINE((plugin, player) -> Integer.toString(plugin.getServer().getConfiguration().getShowMaxPlayers())),
     LOCAL_PLAYERS_ONLINE((plugin, player) -> player.getPlayer().getCurrentServer()
             .map(ServerConnection::getServer)

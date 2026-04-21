@@ -230,11 +230,16 @@ public class PlayerTabList {
         final Player joined = tabPlayer.getPlayer();
         final String serverName = getServerName(joined);
         final Set<UUID> uuids = tabPlayers.stream().map(p -> p.getPlayer().getUniqueId()).collect(Collectors.toSet());
-        List.copyOf(tabPlayer.getPlayer().getTabList().getEntries()).forEach(entry -> {
-            if (!uuids.contains(entry.getProfile().getId())) {
-                tabPlayer.getPlayer().getTabList().removeEntry(entry.getProfile().getId());
-            }
-        });
+
+        TabList tabList = tabPlayer.getPlayer().getTabList();
+        if (tabList != null) {
+            List.copyOf(tabList.getEntries()).forEach(entry -> {
+                if (!uuids.contains(entry.getProfile().getId())) {
+                    tabList.removeEntry(entry.getProfile().getId());
+                }
+            });
+        }
+
         for (final TabPlayer iteratedPlayer : tabPlayers) {
             final Player player = iteratedPlayer.getPlayer();
             final String username = player.getUsername();
@@ -270,7 +275,9 @@ public class PlayerTabList {
 
         if ((isObservablePlayerVanished && !plugin.getVanishManager().canSee(viewerUsername, observedUsername) &&
                 !viewerUUID.equals(observedPlayer.getPlayer().getUniqueId())) || !observedPlayer.getPlayer().isActive()) {
-            viewerTabList.removeEntry(observedPlayer.getPlayer().getUniqueId());
+            if (viewerTabList != null) {
+                viewerTabList.removeEntry(observedPlayer.getPlayer().getUniqueId());
+            }
         } else {
             calculateAndSetDisplayName(observedPlayer, viewer);
         }
@@ -296,20 +303,26 @@ public class PlayerTabList {
 
     @SuppressWarnings("unchecked")
     private void fixDuplicateEntries(@NotNull Player target) {
+
+        TabList tabList = target.getTabList();
+        if (tabList == null) {
+            return;
+        }
+
         try {
-            final Optional<Field> optionalField = Optional.ofNullable(this.entriesFields.get(target.getTabList().getClass()));
+            final Optional<Field> optionalField = Optional.ofNullable(this.entriesFields.get(tabList.getClass()));
             if (optionalField.isEmpty()) {
                 return;
             }
             final Field entriesField = optionalField.get();
-            final Map<UUID, TabListEntry> entries = (Map<UUID, TabListEntry>) entriesField.get(target.getTabList());
+            final Map<UUID, TabListEntry> entries = (Map<UUID, TabListEntry>) entriesField.get(tabList);
             entries.entrySet().stream()
                     .filter(entry -> entry.getValue().getProfile() != null)
                     .filter(entry -> entry.getValue().getProfile().getId().equals(target.getUniqueId()))
                     .filter(entry -> !entry.getKey().equals(target.getUniqueId()))
-                    .forEach(entry -> target.getTabList().removeEntry(entry.getKey()));
+                    .forEach(entry -> tabList.removeEntry(entry.getKey()));
         } catch (Throwable error) {
-            plugin.log(Level.ERROR, "Failed to fix duplicate entries for class " + target.getTabList().getClass().getName(), error);
+            plugin.log(Level.ERROR, "Failed to fix duplicate entries for class " + tabList.getClass().getName(), error);
         }
     }
 
@@ -384,8 +397,10 @@ public class PlayerTabList {
 
     protected void updateEntryDisplayName(@NotNull TabPlayer player, @NotNull TabPlayer viewer, @NotNull Component displayName) {
         final Optional<Component> cached = player.getRelationalDisplayName(viewer.getPlayer().getUniqueId());
+        TabList tabList = viewer.getPlayer().getTabList();
         if (cached.isPresent() && cached.get().equals(displayName) &&
-                viewer.getPlayer().getTabList().getEntry(player.getPlayer().getUniqueId())
+                tabList != null &&
+                tabList.getEntry(player.getPlayer().getUniqueId())
                         .flatMap(TabListEntry::getDisplayNameComponent).map(displayName::equals)
                         .orElse(false)
         ) {
@@ -399,12 +414,14 @@ public class PlayerTabList {
                 .fireDisplayNameEvent(player, viewer, displayName);
 
         player.setRelationalDisplayName(viewer.getPlayer().getUniqueId(), finalDisplayName);
-        viewer.getPlayer().getTabList().getEntry(player.getPlayer().getUniqueId())
-                .ifPresentOrElse(
-                        entry -> entry.setDisplayName(finalDisplayName),
-                        () -> viewer.getPlayer().getTabList()
-                                .addEntry(createEntry(player, viewer.getPlayer().getTabList(), finalDisplayName))
-                );
+        if (tabList != null) {
+            tabList.getEntry(player.getPlayer().getUniqueId())
+                    .ifPresentOrElse(
+                            entry -> entry.setDisplayName(finalDisplayName),
+                            () -> tabList
+                                    .addEntry(createEntry(player, tabList, finalDisplayName))
+                    );
+        }
     }
 
 
@@ -628,18 +645,26 @@ public class PlayerTabList {
         players.values()
                 .stream()
                 .filter(TabPlayer::isLoaded)
-                .forEach(player -> player.getPlayer().getTabList().getEntry(tabPlayer.getPlayer().getUniqueId())
-                        .ifPresent(entry -> {
-                            final Optional<Component> displayNameOptional = tabPlayer.getRelationalDisplayName(player.getPlayer().getUniqueId());
-                            if (displayNameOptional.isEmpty()) {
-                                return;
-                            }
+                .forEach(player -> {
 
-                            final Component lastDisplayName = displayNameOptional.get();
-                            if (bypass || entry.getDisplayNameComponent().isEmpty() || !lastDisplayName.equals(entry.getDisplayNameComponent().get())) {
-                                entry.setDisplayName(lastDisplayName);
-                            }
-                        }));
+                    TabList tabList = player.getPlayer().getTabList();
+                    if (tabList == null) {
+                        return;
+                    }
+
+                    tabList.getEntry(tabPlayer.getPlayer().getUniqueId())
+                            .ifPresent(entry -> {
+                                final Optional<Component> displayNameOptional = tabPlayer.getRelationalDisplayName(player.getPlayer().getUniqueId());
+                                if (displayNameOptional.isEmpty()) {
+                                    return;
+                                }
+
+                                final Component lastDisplayName = displayNameOptional.get();
+                                if (bypass || entry.getDisplayNameComponent().isEmpty() || !lastDisplayName.equals(entry.getDisplayNameComponent().get())) {
+                                    entry.setDisplayName(lastDisplayName);
+                                }
+                            });
+                });
     }
 
     public void checkCorrectDisplayNames() {

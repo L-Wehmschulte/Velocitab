@@ -23,6 +23,7 @@ import com.google.common.collect.Lists;
 import com.velocitypowered.api.proxy.Player;
 import com.velocitypowered.api.proxy.server.RegisteredServer;
 import net.william278.velocitab.Velocitab;
+import net.william278.velocitab.hook.MultiProxySyncHook;
 import net.william278.velocitab.placeholder.PlaceholderReplacement;
 import net.william278.velocitab.player.TabPlayer;
 import net.william278.velocitab.tab.Nametag;
@@ -31,47 +32,30 @@ import org.jetbrains.annotations.NotNull;
 import org.jetbrains.annotations.Nullable;
 import org.slf4j.event.Level;
 
-import java.util.List;
-import java.util.Map;
-import java.util.Optional;
-import java.util.Set;
+import java.util.*;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
-public record Group(
-        String name,
-        List<String> headers,
-        List<String> footers,
-        String format,
-        Nametag nametag,
-        Set<String> servers,
-        List<String> sortingPlaceholders,
-        Map<String, List<PlaceholderReplacement>> placeholderReplacements,
-        boolean collisions,
-        int headerFooterUpdateRate,
-        int formatUpdateRate,
-        int nametagUpdateRate,
-        int placeholderUpdateRate,
-        boolean onlyListPlayersInSameServer
-) {
+public record Group(String name, List<String> headers, List<String> footers, String format, Nametag nametag,
+                    Set<String> servers, List<String> sortingPlaceholders,
+                    Map<String, List<PlaceholderReplacement>> placeholderReplacements, boolean collisions,
+                    int headerFooterUpdateRate, int formatUpdateRate, int nametagUpdateRate, int placeholderUpdateRate,
+                    boolean onlyListPlayersInSameServer) {
 
     @NotNull
     public String getHeader(int index) {
-        return headers.isEmpty() ? "" : StringUtil.unescapeJava(headers
-                .get(Math.max(0, Math.min(index, headers.size() - 1))));
+        return headers.isEmpty() ? "" : StringUtil.unescapeJava(headers.get(Math.max(0, Math.min(index, headers.size() - 1))));
     }
 
     @NotNull
     public String getFooter(int index) {
-        return footers.isEmpty() ? "" : StringUtil.unescapeJava(footers
-                .get(Math.max(0, Math.min(index, footers.size() - 1))));
+        return footers.isEmpty() ? "" : StringUtil.unescapeJava(footers.get(Math.max(0, Math.min(index, footers.size() - 1))));
     }
 
     public boolean containsServer(@NotNull Velocitab plugin, @NotNull String serverName) {
-        return registeredServers(plugin).stream()
-                .anyMatch(registeredServer -> registeredServer.getServerInfo().getName().equalsIgnoreCase(serverName));
+        return registeredServers(plugin).stream().anyMatch(registeredServer -> registeredServer.getServerInfo().getName().equalsIgnoreCase(serverName));
     }
 
     @NotNull
@@ -81,8 +65,7 @@ public record Group(
 
     @NotNull
     public List<RegisteredServer> registeredServers(@NotNull Velocitab plugin, boolean includeAllPlayers) {
-        if ((includeAllPlayers && plugin.getSettings().isShowAllPlayersFromAllGroups()) ||
-                (isDefault(plugin) && plugin.getSettings().isFallbackEnabled())) {
+        if ((includeAllPlayers && plugin.getSettings().isShowAllPlayersFromAllGroups()) || (isDefault(plugin) && plugin.getSettings().isFallbackEnabled())) {
             return Lists.newArrayList(plugin.getServer().getAllServers());
         }
 
@@ -100,9 +83,7 @@ public record Group(
         for (String server : servers) {
             try {
                 final Matcher matcher = Pattern.compile(server, Pattern.CASE_INSENSITIVE).matcher("");
-                plugin.getServer().getAllServers().stream()
-                        .filter(registeredServer -> matcher.reset(registeredServer.getServerInfo().getName()).matches())
-                        .forEach(totalServers::add);
+                plugin.getServer().getAllServers().stream().filter(registeredServer -> matcher.reset(registeredServer.getServerInfo().getName()).matches()).forEach(totalServers::add);
             } catch (PatternSyntaxException exception) {
                 plugin.log(Level.WARN, "Invalid regex pattern " + server + " in group " + name, exception);
                 plugin.getServer().getServer(server).ifPresent(totalServers::add);
@@ -121,7 +102,7 @@ public record Group(
     public List<Player> getPlayers(@NotNull Velocitab plugin) {
         final List<Player> players = Lists.newArrayList();
         for (RegisteredServer server : registeredServers(plugin)) {
-            players.addAll(server.getPlayersConnected());
+            players.addAll(plugin.getMultiProxySyncHook().map(h -> h.getPlayersForServer(server)).orElse(new HashSet<>(server.getPlayersConnected())));
         }
 
         return players.stream().filter(Player::isActive).collect(Collectors.toList());
@@ -130,13 +111,13 @@ public record Group(
     @NotNull
     public List<Player> getPlayers(@NotNull Velocitab plugin, @NotNull TabPlayer tabPlayer) {
         if (plugin.getSettings().isShowAllPlayersFromAllGroups()) {
-            return Lists.newArrayList(plugin.getServer().getAllPlayers());
+
+            return Lists.newArrayList(plugin.getMultiProxySyncHook().map(MultiProxySyncHook::getAllPlayers).orElse((Set<Player>) plugin.getServer().getAllPlayers()));
         }
 
+        // TODO: LWehmschulte player counts
         if (onlyListPlayersInSameServer) {
-            return tabPlayer.getPlayer().getCurrentServer()
-                    .map(s -> Lists.newArrayList(s.getServer().getPlayersConnected()))
-                    .orElseGet(Lists::newArrayList);
+            return tabPlayer.getPlayer().getCurrentServer().map(s -> Lists.newArrayList(s.getServer().getPlayersConnected())).orElseGet(Lists::newArrayList);
         }
 
         return getPlayers(plugin);
@@ -151,11 +132,7 @@ public record Group(
             return plugin.getTabList().getPlayers().values().stream().filter(TabPlayer::isLoaded).collect(Collectors.toList());
         }
 
-        return plugin.getTabList().getPlayers()
-                .values()
-                .stream()
-                .filter(tabPlayer -> tabPlayer.isLoaded() && tabPlayer.getGroup().equals(this) && tabPlayer.getPlayer().isActive())
-                .collect(Collectors.toList());
+        return plugin.getTabList().getPlayers().values().stream().filter(tabPlayer -> tabPlayer.isLoaded() && tabPlayer.getGroup().equals(this) && tabPlayer.getPlayer().isActive()).collect(Collectors.toList());
     }
 
     @NotNull
@@ -170,11 +147,7 @@ public record Group(
         }
 
         if (onlyListPlayersInSameServer) {
-            return plugin.getTabList().getPlayers()
-                    .values()
-                    .stream()
-                    .filter(player -> (player.isLoaded() || force) && player.getGroup().equals(this) && tabPlayer.getPlayer().isActive() && player.getServerName().equals(tabPlayer.getServerName()))
-                    .collect(Collectors.toList());
+            return plugin.getTabList().getPlayers().values().stream().filter(player -> (player.isLoaded() || force) && player.getGroup().equals(this) && tabPlayer.getPlayer().isActive() && player.getServerName().equals(tabPlayer.getServerName())).collect(Collectors.toList());
         }
 
         return getTabPlayers(plugin);

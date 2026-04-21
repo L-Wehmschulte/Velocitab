@@ -20,6 +20,10 @@
     {
       "id": "miniplaceholders",
       "optional": true
+    },
+    {
+      "id": "multiproxysync",
+      "optional": true
     }
   ],
   "main": "net.william278.velocitab.Velocitab"

@@ -33,8 +33,13 @@ import com.velocitypowered.api.proxy.server.ServerInfo;
 import net.kyori.adventure.text.Component;
 import net.william278.velocitab.Velocitab;
 import net.william278.velocitab.config.Group;
+import net.william278.velocitab.player.RemoteProxyPlayer;
+import net.william278.velocitab.player.RemoteProxyServerConnection;
 import net.william278.velocitab.player.TabPlayer;
 import org.jetbrains.annotations.NotNull;
+import top.timeblog.multiproxysync.api.ProxyPlayerJoinEvent;
+import top.timeblog.multiproxysync.api.ProxyPlayerLeaveEvent;
+import top.timeblog.multiproxysync.api.ProxyPlayerSwitchServerEvent;
 
 import java.util.Optional;
 import java.util.Set;
@@ -89,14 +94,32 @@ public class TabListListener {
                 .schedule();
     }
 
+    @Subscribe
+    public void onProxyPlayerLeft(ProxyPlayerLeaveEvent playerLeaveEvent) {
+        var playerInfo = playerLeaveEvent.getPlayerInfo();
+        var player = new RemoteProxyPlayer(playerInfo.getName(), playerInfo.getUniqueId());
+        this.plugin.getTabList().getTaskManager().run(() -> handlePlayerQuit(player));
+    }
+
+    @Subscribe
+    public void onProxyPlayerSwitchServer(ProxyPlayerSwitchServerEvent proxyPlayerSwitchServerEvent) {
+        var playerInfo = proxyPlayerSwitchServerEvent.getPlayerInfo();
+
+        var proxyPlayer = new RemoteProxyPlayer(playerInfo.getName(), playerInfo.getUniqueId());
+        plugin.getServer().getServer(playerInfo.getServer())
+                .map(s -> new RemoteProxyServerConnection(proxyPlayer, s))
+                .ifPresent(proxyPlayer::setServerConnection);
+
+        plugin.getTabList().getTaskManager().run(() -> handlePlayerJoin(proxyPlayer));
+    }
+
 
     @Subscribe(priority = Short.MIN_VALUE)
     private void onPlayerJoin(@NotNull ServerPostConnectEvent event) {
-        plugin.getTabList().getTaskManager().run(() -> handlePlayerJoin(event));
+        plugin.getTabList().getTaskManager().run(() -> handlePlayerJoin(event.getPlayer()));
     }
 
-    private void handlePlayerJoin(@NotNull ServerPostConnectEvent event) {
-        final Player joined = event.getPlayer();
+    private void handlePlayerJoin(@NotNull Player joined) {
         final String serverName = joined.getCurrentServer()
                 .map(ServerConnection::getServerInfo)
                 .map(ServerInfo::getName)
@@ -144,12 +167,12 @@ public class TabListListener {
                 return;
             }
 
-            if (event.getPreviousServer() == null) {
+            if (joined.getCurrentServer().map(ServerConnection::getPreviousServer).isEmpty()) {
                 return;
             }
 
             cleanOldHeadersAndFooters(previousTabPlayer.get());
-            tabList.getPlayers().remove(event.getPlayer().getUniqueId());
+            tabList.getPlayers().remove(joined.getUniqueId());
             return;
         }
 
@@ -168,18 +191,18 @@ public class TabListListener {
     @SuppressWarnings("deprecation")
     @Subscribe(order = PostOrder.CUSTOM, priority = Short.MIN_VALUE)
     private void onPlayerQuit(@NotNull DisconnectEvent event) {
-        plugin.getTabList().getTaskManager().run(() -> handlePlayerQuit(event));
-    }
-
-    private void handlePlayerQuit(@NotNull DisconnectEvent event) {
         if (event.getLoginStatus() == DisconnectEvent.LoginStatus.CONFLICTING_LOGIN) {
             return;
         }
 
+        plugin.getTabList().getTaskManager().run(() -> handlePlayerQuit(event.getPlayer()));
+    }
+
+    private void handlePlayerQuit(@NotNull Player player) {
         // Remove the player from the tab list of all other players
-        tabList.removePlayer(event.getPlayer());
-        plugin.getPlaceholderManager().clearPlaceholders(event.getPlayer().getUniqueId());
-        plugin.getPlaceholderManager().unblockPlayer(event.getPlayer().getUniqueId());
+        tabList.removePlayer(player);
+        plugin.getPlaceholderManager().clearPlaceholders(player.getUniqueId());
+        plugin.getPlaceholderManager().unblockPlayer(player.getUniqueId());
     }
 
     @Subscribe

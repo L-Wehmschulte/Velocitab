@@ -75,6 +75,9 @@ public class Settings implements ConfigValidator {
     @Comment("If you are using MINIMESSAGE formatting, enable this to support MiniPlaceholders in formatting.")
     private boolean enableMiniPlaceholdersHook = true;
 
+    @Comment("If you are using MultiProxySync, enable this to support MultiProxySync")
+    private boolean enableMultiProxySyncHook = false;
+
     @Comment("Whether to send scoreboard teams packets. Required for player list sorting and nametag formatting."
             + "\nTurn this off if you're using scoreboard teams on backend servers.")
     private boolean sendScoreboardPackets = true;

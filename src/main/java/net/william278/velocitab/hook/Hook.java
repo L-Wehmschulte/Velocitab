@@ -63,6 +63,18 @@ public abstract class Hook {
                     }
                 }
                 return Optional.empty();
+            }),
+            (plugin -> {
+                if (isPluginAvailable(plugin, "multiproxysync") && plugin.getSettings().isEnableMultiProxySyncHook()) {
+                    try {
+                        plugin.log("Successfully hooked into MultiProxySync");
+                        return Optional.of(new MultiProxySyncHook(plugin));
+                    } catch (Throwable e) {
+                        plugin.log(Level.WARN, "MultiProxySync hook was not loaded: " + e.getMessage(), e);
+                    }
+                }
+
+                return Optional.empty();
             })
     );
 

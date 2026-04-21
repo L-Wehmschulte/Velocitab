@@ -20,10 +20,7 @@
 package net.william278.velocitab.providers;
 
 import net.william278.velocitab.Velocitab;
-import net.william278.velocitab.hook.Hook;
-import net.william278.velocitab.hook.LuckPermsHook;
-import net.william278.velocitab.hook.MiniPlaceholdersHook;
-import net.william278.velocitab.hook.PAPIProxyBridgeHook;
+import net.william278.velocitab.hook.*;
 import org.jetbrains.annotations.NotNull;
 
 import java.util.ArrayList;
@@ -83,6 +80,15 @@ public interface HookProvider {
      */
     default Optional<LuckPermsHook> getLuckPermsHook() {
         return getHook(LuckPermsHook.class);
+    }
+
+    /**
+     * Retrieves the MultiProxySyncHook from the list of hooks associated with the HookProvider.
+     *
+     * @return An Optional containing the MultiProxySyncHook, or an empty Optional if it is not found.
+     */
+    default Optional<MultiProxySyncHook> getMultiProxySyncHook() {
+        return getHook(MultiProxySyncHook.class);
     }
 
     /**
