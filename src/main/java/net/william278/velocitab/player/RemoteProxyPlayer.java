@@ -21,6 +21,7 @@ import com.velocitypowered.api.util.GameProfile;
 import com.velocitypowered.api.util.ModInfo;
 import com.velocitypowered.api.util.ServerLink;
 import lombok.Setter;
+import lombok.SneakyThrows;
 import net.kyori.adventure.identity.Identity;
 import net.kyori.adventure.key.Key;
 import net.kyori.adventure.text.Component;
@@ -29,6 +30,7 @@ import org.jetbrains.annotations.NotNull;
 import top.timeblog.multiproxysync.api.PlayerInfo;
 
 import java.net.InetSocketAddress;
+import java.nio.file.AccessDeniedException;
 import java.util.*;
 
 public class RemoteProxyPlayer implements Player {
@@ -111,7 +113,7 @@ public class RemoteProxyPlayer implements Player {
 
     @Override
     public GameProfile getGameProfile() {
-        return null;
+        return new GameProfile(this.id, this.name, new ArrayList<>());
     }
 
     @Override
@@ -129,9 +131,10 @@ public class RemoteProxyPlayer implements Player {
         return null;
     }
 
+    @SneakyThrows
     @Override
     public TabList getTabList() {
-        return null;
+        throw new AccessDeniedException("No touch remote players tablist, it's not real");
     }
 
     @Override

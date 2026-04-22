@@ -23,6 +23,7 @@ import com.google.common.collect.Lists;
 import com.google.common.collect.Maps;
 import net.william278.velocitab.Velocitab;
 import net.william278.velocitab.config.Group;
+import net.william278.velocitab.player.RemoteProxyPlayer;
 import net.william278.velocitab.player.TabPlayer;
 import net.william278.velocitab.util.DebugSystem;
 import org.jetbrains.annotations.NotNull;
@@ -30,6 +31,7 @@ import org.slf4j.event.Level;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
@@ -188,15 +190,18 @@ public class TaskManager {
     }
 
     private void updateLatency(@NotNull Group group) {
-        final List<TabPlayer> groupPlayers = group.getTabPlayers(plugin);
+        final List<TabPlayer> groupPlayers = group.getTabPlayers(plugin)
+                .stream()
+                .filter(TabPlayer::isLocal)
+                .toList();
+
         if (groupPlayers.isEmpty()) {
             return;
         }
 
         groupPlayers.forEach(player -> {
             final int latency = (int) player.getPlayer().getPing();
-            groupPlayers.forEach(p -> p.getPlayer().getTabList().getEntry(player.getPlayer().getUniqueId())
-                    .ifPresent(entry -> entry.setLatency(Math.max(latency, 0))));
+            groupPlayers.forEach(p -> p.getPlayer().getTabList().getEntry(player.getPlayer().getUniqueId()).ifPresent(entry -> entry.setLatency(Math.max(latency, 0))));
         });
     }
 

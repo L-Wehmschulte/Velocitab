@@ -112,12 +112,15 @@ public record Group(String name, List<String> headers, List<String> footers, Str
     public List<Player> getPlayers(@NotNull Velocitab plugin, @NotNull TabPlayer tabPlayer) {
         if (plugin.getSettings().isShowAllPlayersFromAllGroups()) {
 
-            return Lists.newArrayList(plugin.getMultiProxySyncHook().map(MultiProxySyncHook::getAllPlayers).orElse((Set<Player>) plugin.getServer().getAllPlayers()));
+            return Lists.newArrayList(plugin.getMultiProxySyncHook().map(MultiProxySyncHook::getAllPlayers).orElse(new HashSet<>(plugin.getServer().getAllPlayers())));
         }
 
-        // TODO: LWehmschulte player counts
         if (onlyListPlayersInSameServer) {
-            return tabPlayer.getPlayer().getCurrentServer().map(s -> Lists.newArrayList(s.getServer().getPlayersConnected())).orElseGet(Lists::newArrayList);
+            return tabPlayer.getPlayer().getCurrentServer().map(
+                    s -> Lists.newArrayList(
+                            plugin.getMultiProxySyncHook().map(h -> h.getPlayersForServer(s.getServer()))
+                                    .orElse(new HashSet<>(s.getServer().getPlayersConnected()))
+                    )).orElseGet(Lists::newArrayList);
         }
 
         return getPlayers(plugin);

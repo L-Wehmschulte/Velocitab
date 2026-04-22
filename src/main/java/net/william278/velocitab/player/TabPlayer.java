@@ -123,6 +123,10 @@ public final class TabPlayer implements Comparable<TabPlayer> {
         return this.teamName = teamName;
     }
 
+    public Boolean isLocal() {
+        return !(this.player instanceof RemoteProxyPlayer);
+    }
+
     public Optional<String> getLastTeamName() {
         return Optional.ofNullable(teamName);
     }

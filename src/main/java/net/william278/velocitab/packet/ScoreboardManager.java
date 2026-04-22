@@ -423,8 +423,9 @@ public class ScoreboardManager {
             return;
         }
 
-        final ConnectedPlayer connectedPlayer = (ConnectedPlayer) player;
-        connectedPlayer.getConnection().write(packet);
+        if (player instanceof ConnectedPlayer connectedPlayer) {
+            connectedPlayer.getConnection().write(packet);
+        }
     }
 
     public void registerPacket() {

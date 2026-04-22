@@ -13,7 +13,9 @@ import org.slf4j.Logger;
 import top.timeblog.multiproxysync.api.*;
 
 import java.util.HashSet;
+import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 
 public class MultiProxySyncHook extends Hook {
@@ -37,9 +39,13 @@ public class MultiProxySyncHook extends Hook {
                 .collect(Collectors.toSet());
     }
 
-    private static @NonNull RemoteProxyPlayer getRemoteProxyPlayer(PlayerInfo p, RegisteredServer server) {
+    private @NonNull RemoteProxyPlayer getRemoteProxyPlayer(PlayerInfo p, RegisteredServer server) {
         RemoteProxyPlayer remoteProxyPlayer = new RemoteProxyPlayer(p.getName(), p.getUniqueId());
-        if (server != null) {
+        if (server == null) {
+            this.plugin.getServer().getServer(p.getServer())
+                    .ifPresent(s -> remoteProxyPlayer.setServerConnection(new RemoteProxyServerConnection(remoteProxyPlayer, s)));
+        }
+        else {
             remoteProxyPlayer.setServerConnection(new RemoteProxyServerConnection(remoteProxyPlayer, server));
         }
         return remoteProxyPlayer;
@@ -52,5 +58,10 @@ public class MultiProxySyncHook extends Hook {
                     return getRemoteProxyPlayer(p, server.orElse(null));
                 })
                 .collect(Collectors.toSet());
+    }
+
+    public Optional<Player> getPlayerById(@NotNull UUID uuid) {
+        Optional<PlayerInfo> playerInfo = api.getAllPlayers().stream().filter(p -> p.getUniqueId().equals(uuid)).findFirst();
+        return playerInfo.map(p -> getRemoteProxyPlayer(p, null));
     }
 }

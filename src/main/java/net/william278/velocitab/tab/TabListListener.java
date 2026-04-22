@@ -105,7 +105,13 @@ public class TabListListener {
     public void onProxyPlayerSwitchServer(ProxyPlayerSwitchServerEvent proxyPlayerSwitchServerEvent) {
         var playerInfo = proxyPlayerSwitchServerEvent.getPlayerInfo();
 
-        var proxyPlayer = new RemoteProxyPlayer(playerInfo.getName(), playerInfo.getUniqueId());
+        var proxyPlayer =
+                tabList.getTabPlayer(playerInfo.getUniqueId())
+                        .map(TabPlayer::getPlayer)
+                        .filter(RemoteProxyPlayer.class::isInstance)
+                        .map(RemoteProxyPlayer.class::cast)
+                        .orElse(new RemoteProxyPlayer(playerInfo.getName(), playerInfo.getUniqueId()));
+
         plugin.getServer().getServer(playerInfo.getServer())
                 .map(s -> new RemoteProxyServerConnection(proxyPlayer, s))
                 .ifPresent(proxyPlayer::setServerConnection);

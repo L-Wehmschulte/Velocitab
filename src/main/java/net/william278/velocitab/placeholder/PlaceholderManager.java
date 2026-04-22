@@ -39,22 +39,19 @@ import java.util.regex.Pattern;
 
 public class PlaceholderManager {
 
-    @Setter
-    private boolean debug = false;
-
     private static final String ELSE_PLACEHOLDER = "else";
     private static final String DEFAULT_PLACEHOLDER = "%placeholder_value%";
-
     private static final Pattern PLACEHOLDER_PATTERN = Pattern.compile("%.*?%", Pattern.DOTALL);
     private static final Pattern VELOCITAB_PLACEHOLDERS = Pattern.compile("<velocitab[^<>]*(?:<(?!v)[^<>]*>[^<>]*)*>");
     private static final Pattern VELOCITAB_REL_PLACEHOLDERS = Pattern.compile("<velocitab_rel[^<>]*(?:<(?!v)[^<>]*>[^<>]*)*>");
-
     private final Velocitab plugin;
     private final Map<UUID, Map<String, String>> placeholders;
     private final Map<UUID, Set<CompletableFuture<?>>> requests;
     private final Map<Group, List<String>> cachedTexts;
     private final Set<UUID> blocked;
     private final ConditionManager conditionManager;
+    @Setter
+    private boolean debug = false;
     private Map<Group, Map<String, Map<String, String>>> placeholdersReplacements;
 
     public PlaceholderManager(Velocitab plugin) {
@@ -66,6 +63,17 @@ public class PlaceholderManager {
         this.conditionManager = new ConditionManager(plugin);
         this.placeholdersReplacements = Maps.newConcurrentMap();
         this.preparePlaceholdersReplacements();
+    }
+
+    @NotNull
+    private static List<String> extractPlaceholders(@NotNull String text) {
+        final List<String> placeholders = Lists.newArrayList();
+        final Matcher matcher = PLACEHOLDER_PATTERN.matcher(text);
+        while (matcher.find()) {
+            placeholders.add(matcher.group());
+        }
+
+        return placeholders;
     }
 
     public void preparePlaceholdersReplacements() {
@@ -93,7 +101,9 @@ public class PlaceholderManager {
     }
 
     public void fetchPlaceholders(@NotNull UUID uuid, @NotNull List<String> texts, @NotNull Group group) {
-        final Player player = plugin.getServer().getPlayer(uuid).orElse(null);
+        var  player = plugin.getServer().getPlayer(uuid)
+                .orElse(plugin.getMultiProxySyncHook().flatMap(p -> p.getPlayerById(uuid)).orElse(null));
+
         if (player == null) {
             return;
         }
@@ -146,10 +156,10 @@ public class PlaceholderManager {
                     if (diff > group.placeholderUpdateRate()) {
                         final long increase = diff + 100;
                         plugin.getLogger().warn("""
-                                                    Placeholder {} took more than group placeholder update rate of {} ms to update. This may cause a thread leak.
-                                                    Please fix the issue of the plugin providing the placeholder.
-                                                    If you can't fix it, increase the placeholder update rate of the group to at least {} ms.
-                                                    """
+                                        Placeholder {} took more than group placeholder update rate of {} ms to update. This may cause a thread leak.
+                                        Please fix the issue of the plugin providing the placeholder.
+                                        If you can't fix it, increase the placeholder update rate of the group to at least {} ms.
+                                        """
                                 , placeholder, group.placeholderUpdateRate(), increase);
                     }
 
@@ -191,18 +201,6 @@ public class PlaceholderManager {
         blocked.remove(uuid);
         requests.remove(uuid);
     }
-
-    @NotNull
-    private static List<String> extractPlaceholders(@NotNull String text) {
-        final List<String> placeholders = Lists.newArrayList();
-        final Matcher matcher = PLACEHOLDER_PATTERN.matcher(text);
-        while (matcher.find()) {
-            placeholders.add(matcher.group());
-        }
-
-        return placeholders;
-    }
-
 
     @Nullable
     private String getReplacement(@NotNull Group group, @NotNull String placeholder, @NotNull String text) {
@@ -368,6 +366,7 @@ public class PlaceholderManager {
         return result.toString();
     }
 
-    private record PlaceholderResult(String preParsed, boolean isForBackend, String postParsed) {}
+    private record PlaceholderResult(String preParsed, boolean isForBackend, String postParsed) {
+    }
 
 }

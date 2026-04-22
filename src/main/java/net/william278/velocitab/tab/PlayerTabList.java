@@ -40,6 +40,7 @@ import net.william278.velocitab.api.PlayerAddedToTabEvent;
 import net.william278.velocitab.config.Group;
 import net.william278.velocitab.config.ServerUrl;
 import net.william278.velocitab.packet.ScoreboardManager;
+import net.william278.velocitab.player.RemoteProxyPlayer;
 import net.william278.velocitab.player.Role;
 import net.william278.velocitab.player.TabPlayer;
 import net.william278.velocitab.util.DebugSystem;
@@ -231,8 +232,8 @@ public class PlayerTabList {
         final String serverName = getServerName(joined);
         final Set<UUID> uuids = tabPlayers.stream().map(p -> p.getPlayer().getUniqueId()).collect(Collectors.toSet());
 
-        TabList tabList = tabPlayer.getPlayer().getTabList();
-        if (tabList != null) {
+        if (tabPlayer.isLocal()) {
+            TabList tabList = tabPlayer.getPlayer().getTabList();
             List.copyOf(tabList.getEntries()).forEach(entry -> {
                 if (!uuids.contains(entry.getProfile().getId())) {
                     tabList.removeEntry(entry.getProfile().getId());
@@ -250,7 +251,9 @@ public class PlayerTabList {
             }
 
             // Update tab list entry for the joined player of the iterated player
-            checkVisibilityAndUpdateName(iteratedPlayer, tabPlayer, isPlayerVanished);
+            if (tabPlayer.isLocal()) {
+                checkVisibilityAndUpdateName(iteratedPlayer, tabPlayer, isPlayerVanished);
+            }
 
             // Update tab list entry for the iterated player of the joined player
             if (iteratedPlayer != tabPlayer) {
@@ -259,9 +262,12 @@ public class PlayerTabList {
             iteratedPlayer.sendHeaderAndFooter(this);
         }
         final ScoreboardManager scoreboardManager = plugin.getScoreboardManager();
-        scoreboardManager.resendAllTeams(tabPlayer);
-        updateSorting(tabPlayer, false);
-        fixDuplicateEntries(joined);
+        if (tabPlayer.isLocal()) {
+            scoreboardManager.resendAllTeams(tabPlayer);
+            updateSorting(tabPlayer, false);
+            fixDuplicateEntries(joined);
+        }
+
         // Fire event without listening for result
         plugin.getServer().getEventManager().fireAndForget(new PlayerAddedToTabEvent(tabPlayer, group));
     }
@@ -304,10 +310,11 @@ public class PlayerTabList {
     @SuppressWarnings("unchecked")
     private void fixDuplicateEntries(@NotNull Player target) {
 
-        TabList tabList = target.getTabList();
-        if (tabList == null) {
+        if (target instanceof RemoteProxyPlayer) {
             return;
         }
+
+        TabList tabList = target.getTabList();
 
         try {
             final Optional<Field> optionalField = Optional.ofNullable(this.entriesFields.get(tabList.getClass()));
@@ -339,6 +346,10 @@ public class PlayerTabList {
         taskManager.runDelayed(() -> {
             final List<TabPlayer> list = group.getTabPlayers(plugin, tabPlayer.get());
             list.forEach(player -> {
+                if (!player.isLocal()) {
+                    return;
+                }
+
                 player.getPlayer().getTabList().removeEntry(uuid);
                 player.sendHeaderAndFooter(this);
             });
@@ -427,7 +438,7 @@ public class PlayerTabList {
 
     @NotNull
     public TabPlayer createTabPlayer(@NotNull Player player, @NotNull Group group) {
-        return new TabPlayer(plugin, player,
+            return new TabPlayer(plugin, player,
                 plugin.getLuckPermsHook().map(hook -> hook.getPlayerRole(player)).orElse(Role.DEFAULT_ROLE),
                 group,
                 player.hasPermission(RELATIONAL_PERMISSION)
@@ -457,11 +468,17 @@ public class PlayerTabList {
 
     public void updateSorting(@NotNull Group group) {
         final List<TabPlayer> players = group.getTabPlayers(plugin);
-        players.forEach(p -> updateSorting(p, false, players));
+        players
+                .stream()
+                .filter(TabPlayer::isLocal)
+                .forEach(p -> updateSorting(p, false, players));
     }
 
     private void updateSorting(@NotNull TabPlayer tabPlayer, boolean force) {
-        final List<TabPlayer> players = tabPlayer.getGroup().getTabPlayers(plugin, tabPlayer);
+        final List<TabPlayer> players = tabPlayer.getGroup().getTabPlayers(plugin, tabPlayer)
+                .stream()
+                .filter(TabPlayer::isLocal)
+                .toList();
         updateSorting(tabPlayer, force, players);
     }
 
@@ -583,7 +600,7 @@ public class PlayerTabList {
         final Component displayName = formatComponent(tabPlayer, unformatted);
 
         final boolean isVanished = plugin.getVanishManager().isVanished(tabPlayer.getPlayer().getUsername());
-        players.forEach(viewer -> {
+        players.stream().filter(TabPlayer::isLocal).forEach(viewer -> {
             if (cantSeePlayer(viewer, tabPlayer, group, isVanished)) {
                 return;
             }
@@ -645,6 +662,7 @@ public class PlayerTabList {
         players.values()
                 .stream()
                 .filter(TabPlayer::isLoaded)
+                .filter(TabPlayer::isLocal)
                 .forEach(player -> {
 
                     TabList tabList = player.getPlayer().getTabList();
